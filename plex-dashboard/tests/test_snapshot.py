@@ -183,7 +183,8 @@ def test_one_disk_with_movies_and_shows_has_gone():
     assert problem["title"] == "Radarr and Sonarr can't find a library folder"
     assert problem["detail"] == (
         "Missing or empty: /data/movies. Missing or empty: /data/tv. "
-        "Check that the disk or network share is connected. If it is, restart Radarr and Sonarr."
+        "Check that the disk or network share is connected. If it is, restart Radarr and Sonarr. "
+        "If you emptied or deleted the folder yourself, delete its titles in Radarr and Sonarr too."
     )
 
 
@@ -456,10 +457,17 @@ def test_how_a_film_is_getting_on(facts, words):
 
 
 @pytest.mark.parametrize("changes, words", [
-    ({}, "35%"), (DEAD, "Stuck"), ({"state": "queued"}, "Queued"), ({"state": "error"}, "Stuck"), ({"state": "starting"}, "Starting"),
+    ({}, "35%"), ({"percent": 0.0}, "0%"), (DEAD, "Stuck"), ({"state": "error"}, "Stuck"),
+    ({"state": "queued"}, "Queued"), ({"state": "starting"}, "Starting"),
 ])  # fmt: skip
 def test_qbittorrent_knows_the_progress_best(changes, words):
     assert status(REQUEST, radarr=library(ITEM), qbittorrent=torrents(replace(TORRENT, **changes))) == words
+
+
+def test_several_downloads_for_one_request():
+    parts = [replace(PACK, hash=None, release=str(episode), seasons={2: [episode]}, percent=percent)
+             for episode, percent in ((1, 80.0), (2, 0.0), (3, 0.0), (4, 0.0))]  # fmt: skip
+    assert status(SHOW, sonarr=library(*parts)) == "20%"
 
 
 def test_no_guessing_while_qbittorrent_is_down():

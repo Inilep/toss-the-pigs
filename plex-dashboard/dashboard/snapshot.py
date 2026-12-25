@@ -206,7 +206,10 @@ class Snapshot:
             detail = trouble.message
             if kind == "folder":  # movies and shows are mostly in different ones
                 each = dict.fromkeys(sentence(trouble.message) for trouble in by.values())
-                detail = f"{' '.join(each)} Check that the disk or network share is connected. If it is, restart {names}"
+                detail = (
+                    f"{' '.join(each)} Check that the disk or network share is connected. If it is, restart {names}. "
+                    f"If you emptied or deleted the folder yourself, delete its titles in {names} too"
+                )
             yield Problem(f"arr-{kind}", level, tuple(by), title, detail, page="/system/status")
 
     def explained(self, trouble: arr.Trouble) -> bool:
@@ -537,7 +540,7 @@ class Snapshot:
             return "Stuck"
         if any(there):
             return f"{sum(there)} of {len(there)} on Plex"
-        states = [state for item in items if (state := self.item_status(item))]
+        states = [state for item in items if (state := self.item_status(item)) is not None]
         if states:
             shares = [state for state in states if isinstance(state, float)]
             return f"{int(sum(shares) / len(shares))}%" if shares else states[0]

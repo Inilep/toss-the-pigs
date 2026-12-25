@@ -24,7 +24,8 @@ Do this on the server Plex runs on, or on any computer at home that's always on.
 To get the files, choose **Code > Download ZIP** at the top of this repository's page on GitHub and unpack it. Everything
 below happens in the folder `plex-dashboard`.
 
-**1. Fill in the settings.** Copy `.env.example` to a new file called `.env` and open it in a text editor. Choose a
+**1. Fill in the settings.** Copy `.env.example` to a new file called `.env` and open it in a text editor. If you can't
+see it, your computer hides files that start with a dot: press **Cmd+Shift+.** on a Mac or **Ctrl+H** on Linux. Choose a
 password for the dashboard itself, `DASHBOARD_PASSWORD`, with at least 10 characters. It doesn't start without one. Then
 add the services you have:
 
