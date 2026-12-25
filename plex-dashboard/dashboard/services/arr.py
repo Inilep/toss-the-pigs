@@ -312,13 +312,20 @@ class Arr(Client):
                 # A share that isn't in the list can still happen to have as much space left as another disk.
                 self._disk_of[path] = disk if changed or before.get(path, disk) else None
             elif any(holds(path, title) for title in self._paths):  # nobody misses an old folder with nothing in it
+                if path not in doubts:
+                    self._library_stale = True  # its titles may have moved since they were read
                 self._doubts[path] = doubts.get(path, time.monotonic())
                 if began - self._doubts[path] >= LOOK_AGAIN:  # before that, it may only have been slow
                     self._missing.append(path)
 
     def _known(self) -> tuple:
-        """When this changes, there's more to tell about the folders: a disk came or went, or the library is there."""
-        mounts = [(folder["path"], mount["path"]) for folder in self._folders for mount in self._above(folder["path"])]
+        """When this changes, there's more to tell about the folders: a disk came or went, or the library is there.
+        Going by the names isn't enough, because Docker puts an empty folder in the place of a disk that is away."""
+        mounts = [
+            (folder["path"], mount["path"], f"{mount['totalSpace']:.1e}")  # roughly, as some sizes drift
+            for folder in self._folders
+            for mount in self._above(folder["path"])
+        ]
         return mounts, self._library is not None
 
     def _above(self, folder: str) -> list[dict]:

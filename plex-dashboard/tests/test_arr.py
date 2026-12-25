@@ -244,6 +244,17 @@ def test_a_disk_that_did_not_come_up(connected, later):
     assert missing(radarr.fetch())
 
 
+def test_a_container_that_started_without_the_disk(connected, later):
+    """Docker makes an empty folder in its place, and Radarr goes on listing that as a disk."""
+    server, radarr = connected("radarr", answers=library("/mnt/films"))
+    radarr.fetch()
+    server.answers |= left_behind("/mnt/films") | {DISKS: [SYSTEM, SYSTEM | {"path": "/mnt/films"}]}
+    later(60)
+    assert not radarr.fetch().disks  # rather than how full the system disk is
+    later(60)
+    assert missing(radarr.fetch())
+
+
 def test_what_should_be_in_a_folder_becomes_known_later(connected, later):
     """After a restart, Radarr can take a while to list a big library."""
     answers = library("/mnt/films") | left_behind("/mnt/films")
@@ -301,6 +312,19 @@ def test_a_folder_that_was_deleted(connected, later):
     later(3 * 3600)
     facts = radarr.fetch()
     assert missing(facts) == [message] and not facts.disks
+
+
+def test_a_library_that_just_moved_to_another_folder(connected, later):
+    """The dashboard may not know that yet."""
+    server, radarr = connected("radarr", answers=library("/mnt/films/old"))
+    radarr.fetch()
+    later(arr.FOLDERS_EVERY - 100)
+    radarr.fetch()
+    server.answers |= library("/mnt/films/new") | inside("/mnt/films/old", [])
+    server.answers[FOLDERS] = [folder("/mnt/films/old"), folder("/mnt/films/new")]
+    for pause in (100, 60, 60, 300):
+        later(pause)
+        assert not missing(radarr.fetch())
 
 
 def test_a_disk_that_takes_long_to_wake_up(connected, later):
