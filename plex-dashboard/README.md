@@ -24,6 +24,16 @@ Do this on the server Plex runs on, or on any computer at home that's always on.
 To get the files, choose **Code > Download ZIP** at the top of this repository's page on GitHub and unpack it. Everything
 below happens in the folder `plex-dashboard`.
 
+**On Windows, a script does the four steps below for you**, if the dashboard runs on the same PC as Plex and the others.
+Install Python, move the folder to `C:\plex-dashboard`, open PowerShell and run this:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File C:\plex-dashboard\setup.ps1
+```
+
+It finds your programs and most of their keys, and asks for the rest. Then it starts the dashboard and opens it. You can run it
+again at any time. If it leaves something out or doesn't work, follow the steps by hand:
+
 **1. Fill in the settings.** Copy `.env.example` to a new file called `.env` and open it in a text editor. If you can't
 see it, your computer hides files that start with a dot: press **Cmd+Shift+.** on a Mac or **Ctrl+H** on Linux. Choose a
 password for the dashboard itself, `DASHBOARD_PASSWORD`, with at least 10 characters. It doesn't start without one. Then
