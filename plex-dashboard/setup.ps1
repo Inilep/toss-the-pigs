@@ -15,15 +15,24 @@ function Stop-Setup($problem, $advice) {
 trap { Stop-Setup "That didn't work: $_" 'Run this script again. If it stops here once more, follow "Set it up" in README.md by hand.' }
 
 function Invoke-Program([string[]]$command) {
-    # Windows PowerShell takes anything on a program's error stream for a failure, even a mere warning.
+    # Windows PowerShell takes anything on a program's error stream for a failure, even a mere warning or an empty line.
     $ErrorActionPreference = 'Continue'
     $program, $arguments = $command
-    & $program @arguments 2>&1 | ForEach-Object { "$_" }
+    & $program @arguments 2>&1 | ForEach-Object { if ($_ -is [string]) { $_ } else { $_.Exception.Message } }
 }
 
 function Test-Python([string[]]$command) {
     # Without Python, Windows has an empty python.exe that only points to the Microsoft Store. It never says True.
     try { (Invoke-Program ($command + '-c' + 'import sys; print(sys.version_info >= (3, 11))')) -contains 'True' } catch { $false }
+}
+
+function Read-Database($file, $query) {
+    # Ombi, Radarr and Sonarr keep settings in a small database, which Python can read. This way of opening it can't change it.
+    $code = "import json, pathlib, sqlite3, sys; base = sqlite3.connect(pathlib.Path(sys.argv[1]).as_uri() + '?mode=ro', uri=True); " +
+        "print(*[json.dumps(json.loads(row[0])) for row in base.execute(sys.argv[2])], sep='\n')"
+    try {
+        if (Test-Path -LiteralPath $file) { Invoke-Program ($launcher.Split(' ') + '-c' + $code + $file + $query) | ForEach-Object { ConvertFrom-Json $_ } }
+    } catch { }
 }
 
 function Get-StartupFolder { [Environment]::GetFolderPath('Startup') }
@@ -58,8 +67,8 @@ function Wait-Dashboard($seconds) {
 function Read-Secret($prompt) {
     while ($true) {
         $typed = [Net.NetworkCredential]::new('', (Read-Host $prompt -AsSecureString)).Password
-        if ($typed -notmatch '[\x00-\x1f]') { return $typed }
-        Write-Host "Ctrl+V doesn't paste here. Click the right mouse button instead."
+        if ($typed -notmatch '[\x00-\x1f\x7f]') { return $typed }
+        Write-Host "Keys with Ctrl, such as Ctrl+V, don't work here. Paste with the right mouse button, delete with Backspace."
     }
 }
 
@@ -76,13 +85,13 @@ function New-Settings {
     Write-Host 'Looking for your programs:'
     foreach ($name in 'Plex', 'qBittorrent', 'Ombi', 'Radarr', 'Sonarr', 'Jackett') {
         $prefix = $name.ToUpperInvariant()
-        $port = $base = $null
+        $port = $base = $extra = $null
         $problem = "I can't find it on this PC."
         try {
             if ($name -eq 'Plex') {
                 $problem = "I can't find its key in this Windows account. README.md says where else to get it."
                 $registry = Get-ItemProperty 'HKCU:\Software\Plex, Inc.\Plex Media Server' -ErrorAction SilentlyContinue
-                if ($registry.PlexOnlineToken) { $port, $settings.PLEX_TOKEN = 32400, $registry.PlexOnlineToken }
+                if ($registry.PlexOnlineToken) { $port, $settings.PLEX_TOKEN, $extra = 32400, $registry.PlexOnlineToken, ', with its key' }
             }
             elseif ($name -eq 'qBittorrent') {
                 $web = @{ Port = 8080; Username = 'admin' }  # what it uses when the file doesn't say
@@ -93,16 +102,29 @@ function New-Settings {
                 }
                 $problem = 'Its web page is off. Turn it on in qBittorrent, under Tools > Options > Web UI.'
                 if ($web.Enabled -eq 'true') { $port, $settings.QBITTORRENT_USERNAME = $web.Port, $web.Username }
-                if ($web.LocalHostAuth -ne 'false') {
-                    $questions[$name] = 'QBITTORRENT_PASSWORD', "What's qBittorrent's password, for its web page and the user name $($web.Username)?"
+                # Radarr and Sonarr sign in to it as well, so they may know the password.
+                $known = 'Radarr', 'Sonarr' | ForEach-Object {
+                    Read-Database (Join-Path $env:ProgramData "$_\$_.db") "select Settings from DownloadClients where Implementation = 'QBittorrent'"
+                } | Where-Object { $_.password -and $_.port -eq $web.Port } | Select-Object -First 1
+                if ($web.LocalHostAuth -eq 'false') { $extra = ', without a password' }
+                elseif ($known) {
+                    $settings.QBITTORRENT_USERNAME, $settings.QBITTORRENT_PASSWORD = $known.username, $known.password
+                    $extra = ', with the password Radarr or Sonarr uses'
                 }
+                else { $questions[$name] = 'QBITTORRENT_PASSWORD', "What's qBittorrent's password, for its web page and the user name $($web.Username)?" }
             }
             elseif ($name -eq 'Ombi') {
                 $problem = "It isn't running on this PC."
-                $ids = @(Get-Process Ombi -ErrorAction SilentlyContinue).Id
-                $port = Get-NetTCPConnection -State Listen | Where-Object { $ids -contains $_.OwningProcess } |
+                $running = @(Get-Process Ombi -ErrorAction SilentlyContinue)
+                $port = Get-NetTCPConnection -State Listen | Where-Object { $running.Id -contains $_.OwningProcess } |
                     Sort-Object LocalPort | Select-Object -First 1 -ExpandProperty LocalPort
-                $questions[$name] = 'OMBI_API_KEY', "What's Ombi's key? It's in Ombi under Settings > Configuration > General, in the field Api Key."
+                # Its database is next to the program, or in System32 if Windows starts Ombi by itself.
+                $places = @($running.Path | Where-Object { $_ } | Split-Path) + [Environment]::SystemDirectory
+                $known = $places | Where-Object { $_ } | ForEach-Object {
+                    Read-Database (Join-Path $_ 'OmbiSettings.db') "select Content from GlobalSettings where SettingsName = 'OmbiSettings'"
+                } | Where-Object { $_.ApiKey } | Select-Object -First 1
+                if ($known) { $settings.OMBI_API_KEY, $base, $extra = $known.ApiKey, $known.BaseUrl, ', with its key' }
+                else { $questions[$name] = 'OMBI_API_KEY', "What's Ombi's key? It's in Ombi under Settings > Configuration > General, in the field Api Key." }
             }
             elseif ($name -eq 'Jackett') {
                 $config = Get-Content -LiteralPath (Join-Path $env:ProgramData 'Jackett\ServerConfig.json') -Raw -Encoding UTF8 | ConvertFrom-Json
@@ -112,13 +134,14 @@ function New-Settings {
             else {
                 $config = New-Object Xml.XmlDocument
                 $config.LoadXml((Get-Content -LiteralPath (Join-Path $env:ProgramData "$name\config.xml") -Raw -Encoding UTF8))
-                $port, $base, $settings["${prefix}_API_KEY"] = $config.Config.Port, $config.Config.UrlBase, $config.Config.ApiKey
+                $port, $base, $settings["${prefix}_API_KEY"], $extra = $config.Config.Port, $config.Config.UrlBase, $config.Config.ApiKey, ', with its key'
             }
         }
         catch [Management.Automation.ItemNotFoundException] { }
         catch { $problem = "I can't read its settings file." }
+        # Not localhost, because Windows tries ::1 for that first. Plex isn't there, and Windows takes 2 seconds to say so.
         if ($port) { $settings["${prefix}_URL"] = ("http://127.0.0.1:$port/" + "$base".Trim('/')).TrimEnd('/') } else { $questions.Remove($name) }
-        Write-Host "  ${name}: $(if ($port) { "found, on port $port" } else { "left out. $problem" })"
+        Write-Host "  ${name}: $(if ($port) { "found on port $port$extra" } else { "left out. $problem" })"
     }
     Write-Host 'Is one left out that you use? Press Ctrl+C, put that right and run this again. Or add it later, as README.md says.'
 
@@ -149,12 +172,16 @@ function New-Settings {
     Write-Host "`nYour answers are in the file .env now. It holds the keys to your programs, so keep it to yourself."
 }
 
+if ($folder -match '[\[\]]') {
+    Stop-Setup "Windows PowerShell can't work in a folder with [ or ] in its name, $folder." 'Move the whole folder to C:\plex-dashboard, and run the script there.'
+}
 Set-Location -LiteralPath $folder
 if (-not (Test-Path 'dashboard\config.py')) {
     Stop-Setup "The dashboard isn't in this script's folder, $folder." 'Put setup.ps1 in the folder plex-dashboard, next to README.md, and run it there.'
 }
 try { $null = New-Item '.venv' -ItemType Directory -Force }
 catch { Stop-Setup "Windows doesn't let me write in $folder." 'Move the whole folder to C:\plex-dashboard, and run the script there.' }
+Write-Host 'Looking for Python. The first time after installing it, this can take a minute or two.'
 $launcher = 'py -3', 'py', 'python' | Where-Object { Test-Python $_.Split(' ') } | Select-Object -First 1
 if (-not $launcher) {
     Stop-Setup 'The dashboard needs Python 3.11 or newer. Install it from https://www.python.org/downloads/' 'Then open a new PowerShell window and run this script again.'
