@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Plex dashboard</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#17130f">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <link rel="icon" id="favicon" type="image/svg+xml" href="static/icon-ok.svg">
+  <link rel="apple-touch-icon" href="static/icon-180.png">
+  <link rel="manifest" href="static/manifest.json">
+  <link rel="preload" href="static/fonts/oswald-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="static/app.css">
+</head>
+<body data-level="waiting">
+  <header>
+    <div class="top">
+      <p id="server">Plex dashboard</p>
+      <nav id="services" aria-label="Open a service"></nav>
+    </div>
+    <h1 id="verdict" aria-live="polite">Checking</h1>
+    <ul id="problems"></ul>
+    <nav id="counts" aria-label="Jump to"></nav>
+  </header>
+  <main id="board"></main>
+  <footer id="foot"></footer>
+  <noscript>This page needs JavaScript to show what your server is doing.</noscript>
+  <script type="module" src="static/app.js"></script>
+</body>
+</html>

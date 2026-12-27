@@ -1,0 +1,13 @@
+services:
+  dashboard:
+    build: .
+    container_name: plex-dashboard
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DASHBOARD_PORT: 8484 # inside the container; to use another port, change the first number below
+    ports:
+      - "8484:8484"
+    extra_hosts:
+      # lets addresses in .env use http://host.docker.internal:7878 for apps on this same machine
+      - "host.docker.internal:host-gateway"

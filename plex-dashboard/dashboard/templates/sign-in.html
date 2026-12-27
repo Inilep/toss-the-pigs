@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Sign in</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#17130f">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <link rel="icon" type="image/svg+xml" href="static/icon-ok.svg">
+  <link rel="apple-touch-icon" href="static/icon-180.png">
+  <link rel="manifest" href="static/manifest.json">
+  <link rel="stylesheet" href="static/app.css">
+</head>
+<body class="sign-in" data-level="ok">
+  <header>
+    <h1>Sign in</h1>
+    <form method="post" action="sign-in">
+      <input type="text" autocomplete="username" value="dashboard" hidden> <!-- tells password managers which login this is -->
+      <label for="password">Password</label>
+      <div>
+        <input id="password" name="password" type="password" autocomplete="current-password" required autofocus
+          {%- if message %} aria-invalid="true" aria-describedby="message"{% endif %}>
+        <button>Sign in</button>
+      </div>
+      {% if message %}<p id="message" role="alert">{{ message }}</p>{% endif %}
+      <p>This device stays signed in for 90 days after each visit.</p>
+    </form>
+  </header>
+</body>
+</html>
